@@ -67,7 +67,9 @@ public final class Zone {
             }
             URI uri=new URI(raw.substring(0,end));
             if(!"https".equals(uri.getScheme())&&!"http".equals(uri.getScheme()))return "";
-            String h=uri.getHost().toLowerCase(Locale.ROOT);
+            String rawHost=uri.getHost();
+            if(rawHost==null)return "";
+            String h=rawHost.toLowerCase(Locale.ROOT);
             return h.endsWith(".")?h.substring(0,h.length()-1):h;
         } catch(Exception ex){return "";}
     }
@@ -245,6 +247,7 @@ public final class Zone {
         String key=s.toString();
         if(publish==null && prior.equals(key) && Exit.now()-lastWrite<60000)return;
         if(publish!=null){
+            if(prior.equals(key) && Exit.now()-lastWrite<10000)return;
             publish.accept(s.put("lastScan",lastScan).put("cycles",cycle).put("at",System.currentTimeMillis()).toString());
             prior=key;lastWrite=Exit.now();return;
         }

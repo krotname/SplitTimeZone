@@ -2,7 +2,7 @@
 
 [Скачать CLI 1.1.0](https://github.com/krotname/SplitTimeZone/releases/tag/cli-v1.1.0) · [Командная строка](portable/README.md) · [Прототипы и результаты проверок](docs/platforms.ru.md)
 
-[English](README.md) · **Русский** · [План развития](ROADMAP.ru.md) · [Скачать APK](https://github.com/krotname/SplitTimeZone/releases/download/v2.2.0/SplitTimeZone-2.2.0.apk) · [Описание выпуска](https://github.com/krotname/SplitTimeZone/releases/latest)
+[English](README.md) · **Русский** · [План развития](ROADMAP.ru.md) · [Скачать APK](https://github.com/krotname/SplitTimeZone/releases/download/v2.2.0/SplitTimeZone-2.3.0.apk) · [Описание выпуска](https://github.com/krotname/SplitTimeZone/releases/latest)
 
 Для выбранных доменов Chrome показывает часовой пояс домашнего прокси. На остальных сайтах и в Android сохраняется системный пояс. Компьютер и USB не нужны.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0 · 2026-12-22
+
+- Redesigned the Android UI in a calm dark/light visual language with a central animated power button, compact side-by-side time zone rows, semantic status pills, vector icons, bottom navigation pill and two-pane landscape layout without scrolling.
+- Added live domain validation with counters, inline errors, offline rule check result cards, JSON clipboard copy, quick access to Developer options and notification status.
+- Fixed root mode staying locked in stop-first after external disable, status flicker and lost exit zone during refreshes, WindowInsets width race on large/landscape screens, dialog leaks on rotation, NSD resolution contention with multiple devices on the same LAN, ExecutorService shutdown race on service stop, and excessive UI redraws in wireless mode.
+- Harmonized the browser diagnostic popup palette with the redesigned Android app.
+
 ## 2.2.0 · 2026-12-17
 
 - Android now has four compact views with accessible icons. Home shows the device clock and the last known exit. Reports and the profile preview have page controls.
