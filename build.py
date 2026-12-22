@@ -26,7 +26,7 @@ def build(work):
     jars, native = dependencies(work, OUT)
     cp = os.pathsep.join(map(str, [ANDROID, *jars]))
     run(BIN / "javac", "--release", 17, "-encoding", "UTF-8", "-d", work,
-        "src/Gate.java", "src/Domains.java", "src/WirelessRules.java", "tests/GateTest.java")
+        "src/Gate.java", "src/Domains.java", "src/WirelessRules.java", "src/UiState.java", "tests/GateTest.java")
     run(BIN / "java", "-ea", "-cp", work, "io.github.krotname.splittimezone.GateTest")
     run(BIN / "javac", "--release", 17, "-encoding", "UTF-8", "-cp", cp,
         "-d", classes, work / "AdbConnection.java", *sorted((ROOT / "src").glob("*.java")))

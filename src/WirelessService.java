@@ -18,6 +18,7 @@ public final class WirelessService extends Service {
     private static final String CHANNEL = "wireless";
     static volatile String state = "stopped";
     static volatile boolean started;
+    static volatile boolean stoppingManually;
 
     private void publish(String value) {
         if (state.equals(value)) return;
@@ -39,6 +40,8 @@ public final class WirelessService extends Service {
     private boolean stopped;
     private Attempt current;
     private NsdManager.DiscoveryListener discovery;
+    private final java.util.ArrayDeque<NsdServiceInfo> resolveQueue = new java.util.ArrayDeque<>();
+    private boolean resolving;
 
     private final ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback(){
         public void onAvailable(Network n){ inspect(); }
@@ -92,9 +95,11 @@ public final class WirelessService extends Service {
 
     @Override public int onStartCommand(Intent intent,int flags,int id){
         if(intent==null || "stop".equals(intent.getAction())) {
+            if (intent != null && "stop".equals(intent.getAction())) stoppingManually = true;
             stopSelf();
             return START_NOT_STICKY;
         }
+        stoppingManually = false;
         reset("starting");
         pending=intent.getStringExtra("domains");
         setupNetwork=pending==null ? null : cm.getActiveNetwork();
@@ -105,8 +110,11 @@ public final class WirelessService extends Service {
 
     @Override public void onDestroy(){
         stopped=true;
+        boolean manual = stoppingManually;
+        stoppingManually = false;
+        main.removeCallbacksAndMessages(null);
         cm.unregisterNetworkCallback(callback);
-        reset("stopped");
+        reset(manual ? "disabled" : "stopped");
         started=false;
         io.shutdown();
         super.onDestroy();
@@ -145,7 +153,48 @@ public final class WirelessService extends Service {
     private void stopDiscovery(){
         NsdManager.DiscoveryListener d=discovery;
         discovery=null;
+        resolveQueue.clear();
+        resolving=false;
         if(d!=null)try{nsd.stopServiceDiscovery(d);}catch(RuntimeException ignored){}
+    }
+
+    private void drainResolveQueue(NsdManager.DiscoveryListener owner, int epoch) {
+        if (resolving || discovery != owner || generation != epoch) return;
+        NsdServiceInfo next = resolveQueue.poll();
+        if (next == null) return;
+        resolving = true;
+        try {
+            nsd.resolveService(next, new NsdManager.ResolveListener() {
+                public void onResolveFailed(NsdServiceInfo ignored, int error) {
+                    main.post(() -> {
+                        if (discovery != owner || generation != epoch) return;
+                        resolving = false;
+                        drainResolveQueue(owner, epoch);
+                    });
+                }
+                public void onServiceResolved(NsdServiceInfo info) {
+                    main.post(() -> {
+                        if (discovery != owner || generation != epoch) return;
+                        resolving = false;
+                        LinkProperties props = cm.getLinkProperties(network);
+                        InetAddress addr = info.getHost();
+                        if (props != null && addr != null && props.getLinkAddresses().stream()
+                                .anyMatch(a -> addr.equals(a.getAddress()))) {
+                            int port = info.getPort();
+                            if (port >= 1024 && port <= 65535) {
+                                stopDiscovery();
+                                begin(port);
+                                return;
+                            }
+                        }
+                        drainResolveQueue(owner, epoch);
+                    });
+                }
+            });
+        } catch (RuntimeException ignored) {
+            resolving = false;
+            drainResolveQueue(owner, epoch);
+        }
     }
 
     // Discovery is bounded and only follows a network event or an explicit resume.
@@ -164,25 +213,8 @@ public final class WirelessService extends Service {
             public void onServiceFound(NsdServiceInfo i){
                 main.post(()->{
                     if(discovery!=this || generation!=epoch)return;
-                    NsdManager.DiscoveryListener owner=this;
-                    try{
-                        nsd.resolveService(i,new NsdManager.ResolveListener(){
-                            public void onResolveFailed(NsdServiceInfo ignored,int error){}
-                            public void onServiceResolved(NsdServiceInfo info){
-                                main.post(()->{
-                                    if(discovery!=owner || generation!=epoch)return;
-                                    LinkProperties props=cm.getLinkProperties(network);
-                                    InetAddress addr=info.getHost();
-                                    if(props==null || addr==null || props.getLinkAddresses().stream()
-                                            .noneMatch(a->addr.equals(a.getAddress())))return;
-                                    int port=info.getPort();
-                                    if(port<1024 || port>65535)return;
-                                    stopDiscovery();
-                                    begin(port);
-                                });
-                            }
-                        });
-                    }catch(RuntimeException ignored){}
+                    if(resolveQueue.size()<16) resolveQueue.add(i);
+                    drainResolveQueue(this, epoch);
                 });
             }
         };
@@ -221,7 +253,15 @@ public final class WirelessService extends Service {
             Thread t=loop;
             if(t!=null)t.interrupt();
             OnDevice dev=device;
-            if(dev!=null)io.execute(()->{try{dev.disconnect();}catch(Exception ignored){}});
+            if(dev!=null) {
+                Runnable close = () -> { try { dev.disconnect(); } catch (Exception ignored) {} };
+                try { io.execute(close); }
+                catch (RejectedExecutionException shutdown) {
+                    Thread fallback = new Thread(close, "adb-disconnect");
+                    fallback.setDaemon(true);
+                    fallback.start();
+                }
+            }
         }
 
         private boolean accept(String fingerprint) throws Exception {

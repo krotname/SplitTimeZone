@@ -157,7 +157,12 @@ final class Route {
         for(int i=0;i<a.length();i++){
             String[] pair=a.optString(i).split("/");
             long start=number(pair[0]);if(start<0)continue;
-            int shift=32-(pair.length<2?32:Integer.parseInt(pair[1]));
+            int prefix=32;
+            if(pair.length>=2){
+                try{prefix=Integer.parseInt(pair[1]);}catch(NumberFormatException ignored){continue;}
+                if(prefix<0||prefix>32)continue;
+            }
+            int shift=32-prefix;
             if((n>>>shift)==(start>>>shift))return true;
         }
         return matches(ips,ip);
