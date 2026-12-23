@@ -1,6 +1,33 @@
 """Protect the boundary between the public package and private device settings."""
+import struct
 from zipfile import ZipFile
 from xml.etree import ElementTree
+
+PAGE_16K = 16 * 1024
+
+
+def load_alignments(elf):
+    """Return p_align for every PT_LOAD segment in a 32/64-bit ELF image."""
+    assert elf[:4] == b"\x7fELF"
+    width = {1: 32, 2: 64}.get(elf[4])
+    endian = {1: "<", 2: ">"}.get(elf[5])
+    assert width and endian, "unsupported ELF class or byte order"
+    if width == 64:
+        phoff = struct.unpack_from(endian + "Q", elf, 32)[0]
+        phentsize, phnum = struct.unpack_from(endian + "HH", elf, 54)
+        fmt = endian + "IIQQQQQQ"
+    else:
+        phoff = struct.unpack_from(endian + "I", elf, 28)[0]
+        phentsize, phnum = struct.unpack_from(endian + "HH", elf, 42)
+        fmt = endian + "IIIIIIII"
+    assert phentsize == struct.calcsize(fmt)
+    alignments = []
+    for index in range(phnum):
+        fields = struct.unpack_from(fmt, elf, phoff + index * phentsize)
+        if fields[0] == 1:  # PT_LOAD
+            alignments.append(fields[-1])
+    return alignments
+
 
 # Samsung PhoneWindow needs a decor view before querying the bar controller.
 with open("src/MainActivity.java", encoding="utf-8") as source:
@@ -11,8 +38,8 @@ manifest = ElementTree.parse("AndroidManifest.xml").getroot()
 a = "{http://schemas.android.com/apk/res/android}"
 app = manifest.find("application")
 assert manifest.get("package") == "io.github.krotname.splittimezone"
-assert manifest.get(a+"versionName") == "2.3.0"
-assert manifest.get(a+"versionCode") == "8"
+assert manifest.get(a+"versionName") == "2.3.1"
+assert manifest.get(a+"versionCode") == "9"
 assert {p.get(a+"name") for p in manifest.findall("uses-permission")} == {
     "android.permission." + s for s in ("ACCESS_NETWORK_STATE", "INTERNET", "FOREGROUND_SERVICE",
                                         "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS")}
@@ -39,6 +66,10 @@ with ZipFile("build/SplitTimeZone-unsigned.apk") as apk:
         "AndroidManifest.xml", "classes.dex", "res/drawable/icon.xml",
         "res/xml/locales_config.xml", "resources.arsc", "assets/boot.sh", "assets/control.sh"
     }
+    for library in sorted(jni):
+        alignments = load_alignments(apk.read(library))
+        assert alignments and all(a >= PAGE_16K and a % PAGE_16K == 0 for a in alignments), (
+            library, "must have 16 KB-compatible ELF load segments", alignments)
     assert b"@PIN@" in apk.read("assets/boot.sh")
     assert b"Emulation.setTimezoneOverride" in apk.read("classes.dex")
 print("Public package checks passed")

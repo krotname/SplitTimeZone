@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.1 · 2026-12-23
+
+- Updated the bundled Conscrypt TLS provider from 2.5.3 to 2.10.0. Its native library now uses 16 KB-aligned load segments on all four bundled ABIs, removing the Google Play warning for devices with 16 KB memory pages.
+- Extended the package test to verify 16 KB ELF load-segment alignment for every bundled native library.
+
 ## 2.3.0 · 2026-12-22
 
 - Redesigned the Android UI in a calm dark/light visual language with a central animated power button, compact side-by-side time zone rows, semantic status pills, vector icons, bottom navigation pill and two-pane landscape layout without scrolling.
