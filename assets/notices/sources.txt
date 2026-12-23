@@ -8,8 +8,8 @@ https://github.com/MuntashirAkon/libadb-android/tree/3.1.1
 Copyright 2013 Cameron Gutman. Copyright Muntashir Al-Islam.
 SplitTimeZone modifies AdbConnection to wait for acknowledgements safely on
 loopback and to time out stalled stream opens. See adb_patch.py for the changes.
-Conscrypt 2.5.3, The Android Open Source Project, Apache 2.0
-https://github.com/google/conscrypt/tree/2.5.3
+Conscrypt 2.10.0, The Android Open Source Project, Apache 2.0
+https://github.com/google/conscrypt/tree/2.10.0
 Bouncy Castle bcprov-jdk15to18 1.81, The Legion of the Bouncy Castle
 https://github.com/bcgit/bc-java/tree/r1rv81
 

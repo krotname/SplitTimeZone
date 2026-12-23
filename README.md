@@ -2,11 +2,11 @@
 
 [Download CLI 1.1.0](https://github.com/krotname/SplitTimeZone/releases/tag/cli-v1.1.0) · [CLI usage](portable/README.md) · [Experimental clients and validation (RU)](docs/platforms.ru.md)
 
-**English** · [Русский](README.ru.md) · [Roadmap (RU)](ROADMAP.ru.md) · [Download APK](https://github.com/krotname/SplitTimeZone/releases/download/v2.2.0/SplitTimeZone-2.3.0.apk) · [Release notes](https://github.com/krotname/SplitTimeZone/releases/latest)
+**English** · [Русский](README.ru.md) · [Roadmap (RU)](ROADMAP.ru.md) · [Download APK](https://github.com/krotname/SplitTimeZone/releases/download/v2.3.1/SplitTimeZone-2.3.1.apk) · [Release notes](https://github.com/krotname/SplitTimeZone/releases/latest)
 
 SplitTimeZone gives selected Chrome tabs the time zone of your home proxy exit. The Android clock and other domains keep the device time zone. It runs on the phone and needs no USB connection or desktop companion.
 
-**2.2.0** puts the Android clock and the last verified exit clock on **Home**. Use **Rules** to check a draft domain offline or preview the list as a v1 profile for exit A. Long reports have page controls. Editing a draft does not apply it. Android verifies one exit at a time. Pages can read time before a zone is assigned.
+**2.3.1** is the redesigned release with a live power button, compact time-zone rows and clearer rule checks. It also updates the bundled TLS provider for modern 16 KB page-size devices. Pages can read time before a zone is assigned.
 
 [Distribution and privacy checks (RU)](docs/channels.ru.md)
 
