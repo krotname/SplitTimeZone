@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.2 · 2026-12-30
+
+- AppGallery compliance release: removed the privileged root module, its startup scripts and all root-mode UI. Android now uses only local wireless debugging.
+- Added a mandatory privacy-policy notice on first launch with Agree, Open policy and Exit actions, plus permanent policy links in Settings and About.
+- Updated the privacy policy with the SplitTimeZone app name, developer Ovcharenko Andrei Alexandrovich, consent details and wireless-only data handling.
+- Raised versionName to 2.3.2 and versionCode to 10; extended package checks to reject root-related artifacts and confirm consent assets.
+
 ## 2.3.1 · 2026-12-23
 
 - Updated the bundled Conscrypt TLS provider from 2.5.3 to 2.10.0. Its native library now uses 16 KB-aligned load segments on all four bundled ABIs, removing the Google Play warning for devices with 16 KB memory pages.

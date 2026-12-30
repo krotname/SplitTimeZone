@@ -40,14 +40,14 @@ final class UiState {
         final String problemLabel;
         final Fix fix;
         final boolean running;
-        final Boolean rootActiveSync;
+        final Boolean stateSync;
         final String activeZone;
         final String diagSummary;
         final String detailBody;
         final int activeTabs, cycles, requests, retry;
 
         ViewModel(Tone tone, String headline, String subtitle, String problemLabel, Fix fix,
-                  boolean running, Boolean rootActiveSync, String activeZone,
+                  boolean running, Boolean stateSync, String activeZone,
                   String diagSummary, String detailBody,
                   int activeTabs, int cycles, int requests, int retry) {
             this.tone = tone;
@@ -56,7 +56,7 @@ final class UiState {
             this.problemLabel = problemLabel;
             this.fix = fix;
             this.running = running;
-            this.rootActiveSync = rootActiveSync;
+            this.stateSync = stateSync;
             this.activeZone = activeZone;
             this.diagSummary = diagSummary;
             this.detailBody = detailBody;
@@ -132,7 +132,7 @@ final class UiState {
         }
     }
 
-    static ViewModel fromCode(String rawValue, boolean rootMode, boolean ru, String deviceZone) {
+    static ViewModel fromCode(String rawValue, boolean legacyMode, boolean ru, String deviceZone) {
         String value = rawValue == null ? "" : rawValue;
         String extra = "";
         int sep = value.indexOf(' ');
@@ -145,21 +145,6 @@ final class UiState {
         String tapForDetails = tr(ru, "Open details", "Открыть отчёт");
 
         switch (value) {
-            case "root-unavailable":
-                return new ViewModel(Tone.ATTENTION,
-                        tr(ru, "Root unavailable", "Нет доступа root"),
-                        tr(ru, "Allow SplitTimeZone in Magisk or KernelSU.", "Разрешите SplitTimeZone в Magisk или KernelSU."),
-                        tr(ru, "Check root access", "Проверьте права root"), Fix.SERVICE,
-                        false, null, "", tapForDetails,
-                        detail + tr(ru, "\nCheck access for SplitTimeZone in Magisk or KernelSU. Worker status is unknown.",
-                                "\nПроверьте доступ SplitTimeZone в Magisk или KernelSU. Состояние службы неизвестно."),
-                        0, 0, 0, 0);
-            case "stop-first":
-                return new ViewModel(Tone.ATTENTION,
-                        tr(ru, "Stop active mode first", "Сначала остановите службу"),
-                        tr(ru, "Turn off the running service before switching modes.", "Выключите текущий режим перед переключением."),
-                        tr(ru, "Stop service first", "Остановите активный режим"), Fix.NONE,
-                        true, null, "", tapForDetails, detail, 0, 0, 0, 0);
             case "paired":
                 return new ViewModel(Tone.IDLE_HOME,
                         tr(ru, "Phone paired", "Сопряжение готово"),
@@ -212,13 +197,13 @@ final class UiState {
                 return new ViewModel(Tone.OFF,
                         tr(ru, "Disabled", "Отключено"),
                         tr(ru, "Tap power to enable Chrome time zone rules.", "Нажмите кнопку, чтобы включить правила поясов Chrome."),
-                        "", Fix.NONE, false, rootMode ? Boolean.FALSE : null, "",
+                        "", Fix.NONE, false, null, "",
                         tr(ru, "Service off", "Служба выключена"), detail, 0, 0, 0, 0);
             case "stopped":
                 return new ViewModel(Tone.OFF,
                         tr(ru, "Stopped", "Остановлено"),
                         tr(ru, "Saved profile is ready. Tap power to resume.", "Сохранённый профиль готов. Нажмите кнопку для запуска."),
-                        "", Fix.NONE, false, rootMode ? Boolean.FALSE : null, "",
+                        "", Fix.NONE, false, null, "",
                         tr(ru, "Service stopped", "Остановлена"), detail, 0, 0, 0, 0);
             case "managed":
                 return new ViewModel(Tone.PAUSED,
@@ -251,13 +236,13 @@ final class UiState {
             default:
                 return new ViewModel(Tone.ATTENTION,
                         tr(ru, "No confirmation", "Нет подтверждения"),
-                        tr(ru, "Check root access and Chrome, then refresh status.", "Проверьте права root, Chrome и обновите статус."),
+                        tr(ru, "Check Chrome and refresh status.", "Проверьте Chrome и обновите статус."),
                         tr(ru, "Refresh status", "Обновить статус"), Fix.CHECK_STATUS,
                         false, null, "", tapForDetails, detail, 0, 0, 0, 0);
         }
     }
 
-    static ViewModel fromSnapshot(Snapshot s, boolean rootMode, boolean ru, String deviceZone) {
+    static ViewModel fromSnapshot(Snapshot s, boolean legacyMode, boolean ru, String deviceZone) {
         Tone tone;
         String headline;
         String subtitle;
@@ -343,7 +328,7 @@ final class UiState {
                 : s.cycles + " · " + s.requests + tr(ru, " exits", " вых.");
 
         return new ViewModel(tone, headline, subtitle, "", Fix.NONE,
-                true, rootMode ? Boolean.TRUE : null, validZone,
+                true, null, validZone,
                 diagSummary, d.toString(), s.activeTabs, s.cycles, s.requests, s.retry);
     }
 }

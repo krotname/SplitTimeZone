@@ -1,14 +1,11 @@
 package io.github.krotname.splittimezone;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Base64;
-import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
 
-/** Single operation per process. Holds no Activity while the UI is stopped. */
+/** Serializes the selection listener and the single wireless pairing operation. */
 final class Control {
     interface Listener { void render(String result, boolean busy); }
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -34,73 +31,30 @@ final class Control {
         if (listener == view) listener = null;
     }
 
-    static void submit(Context app, String action, String names) {
+    /** Pairs locally over the Android Wireless debugging API (no privileged shell). */
+    static void pair(Context app, String portAndCode) {
         if (busy) return;
         busy = true;
-        if (listener != null) listener.render("",true);
+        if (listener != null) listener.render("", true);
         new Thread(() -> {
             String response;
             try {
-                response = transact(app,action,names);
+                String[] parts = portAndCode.split(" ", -1);
+                if (parts.length != 2 || !OnDevice.pairLocal(app, WirelessRules.port(parts[0]), parts[1]))
+                    response = "pair-error";
+                else {
+                    SharedPreferences prefs = app.getSharedPreferences("MainActivity", 0);
+                    response = prefs.edit().putBoolean("paired", true).commit() ? "paired" : "pair-error";
+                }
             } catch (Exception | LinkageError e) {
-                response = action.equals("status")?"root-unavailable":action.equals("pair")?"pair-error "+OnDevice.reason(e):"unknown";
+                response = "pair-error " + OnDevice.reason(e);
             }
             String snapshot = response;
             main.post(() -> {
                 result = snapshot;
                 busy = false;
-                if (listener != null) listener.render(snapshot,false);
+                if (listener != null) listener.render(snapshot, false);
             });
-        },"configuration").start();
-    }
-
-    private static String transact(Context app, String action, String names) throws Exception {
-        android.content.SharedPreferences prefs=app.getSharedPreferences("MainActivity",0);
-        if (action.equals("pair")) {
-            String[] parts=names.split(" ",-1);
-            if (prefs.getBoolean("magisk",false) || parts.length!=2
-                    || !OnDevice.pairLocal(app,WirelessRules.port(parts[0]),parts[1]))return "pair-error";
-            return prefs.edit().putBoolean("paired",true).commit()?"paired":"pair-error";
-        }
-        if (!prefs.getBoolean("magisk",false) || WirelessService.started) return "stop-first";
-        if (action.equals("status")) return run(app,action,"");
-        String outcome = run(app,action,names);
-        if (!outcome.isEmpty()) return outcome;
-        prefs.edit().putBoolean("rootActive",!action.equals("disable")).commit();
-        if (action.equals("apply")) {
-            app.getSharedPreferences("MainActivity",0).edit().putString("domains",names).commit();
-        }
-        // The initial snapshot is written asynchronously. Only read, never replay a write.
-        String status = run(app,"status","");
-        if (!action.equals("disable") && ("starting".equals(status) || "stopped".equals(status))) {
-            Thread.sleep(900);
-            status = run(app,"status","");
-        }
-        return status;
-    }
-
-    private static String run(Context app, String action, String names) throws Exception {
-        if (!action.matches("apply|resume|disable|status")) throw new IllegalArgumentException();
-        String data = Base64.encodeToString(names.getBytes(StandardCharsets.UTF_8),Base64.NO_WRAP);
-        Process p = new ProcessBuilder("su","-c","/system/bin/sh -s -- "+action+" '"+data+"'")
-                .redirectErrorStream(true).start();
-        try {
-            // control.sh and its output are bounded below the pipe capacity.
-            try (InputStream in=app.getAssets().open("control.sh"); OutputStream out=p.getOutputStream()) {
-                in.transferTo(out);
-            }
-            if (!p.waitFor(25,TimeUnit.SECONDS)) return "timeout";
-            try (InputStream in=p.getInputStream()) {
-                String value = new String(in.readNBytes(2048),StandardCharsets.UTF_8).trim();
-                if (p.exitValue()==0) return action.equals("status") ? value : "";
-                if (action.equals("status")) return "root-unavailable";
-                if (value.equals("managed")) return "managed";
-                if (action.equals("apply") && p.exitValue()==3) return "wifi";
-                if (action.equals("resume") && p.exitValue()==4) return "empty";
-                return "unknown";
-            }
-        } finally {
-            if (p.isAlive()) p.destroyForcibly();
-        }
+        }, "pairing").start();
     }
 }

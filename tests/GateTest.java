@@ -99,19 +99,16 @@ public class GateTest {
         assert UiState.formatAge(125, false).equals("2 m ago") && UiState.formatAge(7300, false).equals("2 h ago");
         assert UiState.isValidTimeZone("Europe/Moscow") && UiState.isValidTimeZone("America/New_York");
         assert !UiState.isValidTimeZone("") && !UiState.isValidTimeZone("Mars/Olympus");
-        // Disabled in root mode must sync rootActive -> false so mode switch never stays stuck.
-        UiState.ViewModel rootOff = UiState.fromCode("disabled", true, true, "Europe/Moscow");
-        assert rootOff.tone == UiState.Tone.OFF && !rootOff.running && Boolean.FALSE.equals(rootOff.rootActiveSync);
+        UiState.ViewModel off = UiState.fromCode("disabled", false, true, "Europe/Moscow");
+        assert off.tone == UiState.Tone.OFF && !off.running && off.stateSync == null;
         UiState.ViewModel pairErr = UiState.fromCode("pair-error ConnectException", false, false, "UTC");
         assert pairErr.tone == UiState.Tone.ATTENTION && pairErr.fix == UiState.Fix.PAIR && pairErr.detailBody.contains("ConnectException");
         UiState.ViewModel portErr = UiState.fromCode("port SocketTimeout", false, true, "UTC");
         assert portErr.tone == UiState.Tone.ATTENTION && portErr.fix == UiState.Fix.SERVICE && portErr.detailBody.contains("SocketTimeout");
-        UiState.ViewModel rootDenied = UiState.fromCode("root-unavailable", true, true, "Europe/Moscow");
-        assert rootDenied.tone == UiState.Tone.ATTENTION && rootDenied.fix == UiState.Fix.SERVICE && rootDenied.rootActiveSync == null;
         UiState.ViewModel snapRun = UiState.fromSnapshot(
                 new UiState.Snapshot("running", "America/New_York", 2, 14, 3, 0, 4, 12, "assigned", 2, 0, ""),
-                true, true, "Europe/Moscow");
-        assert snapRun.tone == UiState.Tone.ACTIVE && snapRun.running && Boolean.TRUE.equals(snapRun.rootActiveSync);
+                false, true, "Europe/Moscow");
+        assert snapRun.tone == UiState.Tone.ACTIVE && snapRun.running && snapRun.stateSync == null;
         assert snapRun.activeZone.equals("America/New_York") && snapRun.headline.contains("2 вкладки");
         UiState.ViewModel snapIdle = UiState.fromSnapshot(
                 new UiState.Snapshot("idle-chrome", "", 0, 5, 1, 0, -1, -1, "", 0, 0, ""),
