@@ -28,8 +28,8 @@ public final class MainActivity extends Activity implements Control.Listener {
             DETAIL = 4, TEST = 5, PREVIEW = 6, ABOUT = 7;
     private static final int ID_DOMAINS = 102;
 
-    private boolean ru, dark, ime, rootRunning, visible, backRegistered;
-    private boolean refreshOnStart, checkReturn, wideLayout, compactLayout;
+    private boolean ru, dark, ime, visible, backRegistered;
+    private boolean wideLayout, compactLayout;
     private int current = -1, lastLayoutW, lastLayoutH;
     private Palette pal;
 
@@ -79,17 +79,15 @@ public final class MainActivity extends Activity implements Control.Listener {
     private View rulesSaveBtn;
 
     // Service page
-    private LinearLayout modeCardWifi, modeCardRoot, serviceDetailCard;
-    private TextView pairPill, homePill, notifPill, rootAutoPill;
-    private LinearLayout rootActionBtn;
-    private TextView rootActionText;
-    private ImageView rootActionIcon;
+    private LinearLayout modeCardWifi, serviceDetailCard;
+    private TextView pairPill, homePill, notifPill;
 
     // Details & preview
     private TextView metricTabs, metricScans, metricExits;
     private Pages details, preview;
     private String lastDetailBody = "";
     private UiState.ViewModel lastVm;
+    private Dialog privacyDialog;
 
     private final android.window.OnBackInvokedCallback backCallback = this::goBack;
     private final BroadcastReceiver tzReceiver = new BroadcastReceiver() {
@@ -99,16 +97,6 @@ public final class MainActivity extends Activity implements Control.Listener {
     };
     private boolean tzRegistered;
 
-    private final Runnable refreshStatus = () -> {
-        if (rootMode()) {
-            checkReturn = true;
-            command("status", "");
-        }
-    };
-    private final Runnable verifyPause = () -> {
-        if (current == HOME && rootMode() && hasWindowFocus() && !isInMultiWindowMode())
-            command("status", "");
-    };
     private final Runnable adaptivePass = this::applyAdaptiveLayout;
 
     private String tr(String en, String other) { return ru ? other : en; }
@@ -117,8 +105,6 @@ public final class MainActivity extends Activity implements Control.Listener {
     private LinearLayout.LayoutParams grow() { return new LinearLayout.LayoutParams(-1, 0, 1); }
     private Typeface mediumFont() { return Typeface.create("sans-serif-medium", Typeface.NORMAL); }
     private Typeface boldFont() { return Typeface.create("sans-serif-medium", Typeface.BOLD); }
-    private boolean rootMode() { return getPreferences(0).getBoolean("magisk", false); }
-
     @Override public void onCreate(Bundle state) {
         Configuration cfg = getResources().getConfiguration();
         ru = cfg.getLocales().get(0).getLanguage().equals("ru");
@@ -208,7 +194,6 @@ public final class MainActivity extends Activity implements Control.Listener {
         updateRulesBadge();
         updateServiceCards();
         display(state == null ? HOME : state.getInt("page", HOME));
-        refreshOnStart = state == null || android.os.Process.myPid() != state.getInt("process");
         scheduleAdaptive();
     }
 
@@ -254,12 +239,33 @@ public final class MainActivity extends Activity implements Control.Listener {
         if (deviceZoneText != null) deviceZoneText.setText(TimeZone.getDefault().getID());
         updateServiceCards();
         Control.attach(this);
-        if (refreshOnStart && rootMode()) {
-            render("", true);
-            top.removeCallbacks(refreshStatus);
-            top.postDelayed(refreshStatus, 450);
-        }
-        refreshOnStart = true;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        showPrivacyIfNeeded();
+    }
+
+    private void showPrivacyIfNeeded() {
+        if (getPreferences(0).getBoolean("privacyAccepted", false)) return;
+        if (privacyDialog != null && privacyDialog.isShowing()) return;
+        privacyDialog = new AlertDialog.Builder(this)
+                .setTitle(tr("Privacy policy", "Политика конфиденциальности"))
+                .setMessage(tr(
+                        "SplitTimeZone changes the time zone of selected Chrome tabs.\nDeveloper: Ovcharenko Andrei Alexandrovich (Овчаренко Андрей Александрович).\n\nThe app needs no account and does not send tab addresses or browsing history. Settings stay on this device. It uses local Android debugging and sends exit-IP checks to cleanip.io, ipinfo.io and ipwho.is.\n\nBy tapping “Agree and continue” you confirm that you have read the privacy policy.",
+                        "SplitTimeZone меняет часовой пояс выбранных вкладок Chrome.\nРазработчик: Овчаренко Андрей Александрович (Ovcharenko Andrei Alexandrovich).\n\nПриложение не требует учётной записи и не передаёт адреса вкладок и историю браузера. Настройки хранятся только на этом устройстве. Используются локальная отладка Android и запросы внешнего IP к cleanip.io, ipinfo.io и ipwho.is.\n\nНажимая «Принять и продолжить», вы подтверждаете, что ознакомились с политикой конфиденциальности."))
+                .setCancelable(false)
+                .setNegativeButton(tr("Exit", "Выйти"), (d, i) -> finishAffinity())
+                .setNeutralButton(tr("Privacy policy", "Политика"), (d, i) -> openPrivacyPolicy())
+                .setPositiveButton(tr("Agree and continue", "Принять и продолжить"),
+                        (d, i) -> getPreferences(0).edit().putBoolean("privacyAccepted", true).apply())
+                .create();
+        privacyDialog.setCanceledOnTouchOutside(false);
+        privacyDialog.show();
+    }
+
+    private void openPrivacyPolicy() {
+        open("/blob/main/docs/privacy.ru.md");
     }
 
     @Override protected void onStop() {
@@ -272,9 +278,6 @@ public final class MainActivity extends Activity implements Control.Listener {
         if (tintAnim != null) { tintAnim.cancel(); tintAnim = null; }
         shownTone = null;
         Control.detach(this);
-        checkReturn = false;
-        top.removeCallbacks(refreshStatus);
-        top.removeCallbacks(verifyPause);
         super.onStop();
     }
 
@@ -417,14 +420,13 @@ public final class MainActivity extends Activity implements Control.Listener {
 
     private void styleModeBadge() {
         if (modeBadge == null) return;
-        boolean r = rootMode();
-        int fg = r ? pal.violet : pal.teal;
-        int bg = r ? pal.violetBg : pal.tealBg;
+        int fg = pal.teal;
+        int bg = pal.tealBg;
         modeBadge.setBackground(pal.ripple(bg, 0, 0, px(14)));
-        modeBadgeIcon.setImageDrawable(new Mark(r ? Mark.SHIELD : Mark.WIFI, fg, px(14), 2.1f));
-        modeBadgeText.setText(r ? "Root" : "Wi-Fi ADB");
+        modeBadgeIcon.setImageDrawable(new Mark(Mark.WIFI, fg, px(14), 2.1f));
+        modeBadgeText.setText("Wi-Fi ADB");
         modeBadgeText.setTextColor(fg);
-        modeBadge.setContentDescription(tr("Mode: ", "Режим: ") + (r ? "Root" : "Wi-Fi ADB"));
+        modeBadge.setContentDescription(tr("Mode: ", "Режим: ") + "Wi-Fi ADB");
     }
 
     private void buildHomePage() {
@@ -870,100 +872,63 @@ public final class MainActivity extends Activity implements Control.Listener {
     private void buildServicePage() {
         LinearLayout page = pages[SERVICE];
 
-        // Mode selector: two visual cards side by side
+        // AppGallery build: one connection mode, local Wireless ADB.
         LinearLayout modeRow = row(page);
         LinearLayout.LayoutParams mrLp = wrap();
         mrLp.bottomMargin = px(10);
         modeRow.setLayoutParams(mrLp);
-        modeCardWifi = buildModeCard(modeRow, Mark.WIFI, "Wi-Fi ADB", tr("No root", "Без root"),
-                v -> switchMode(false));
-        modeRow.addView(new Space(this), new LinearLayout.LayoutParams(px(10), 1));
-        modeCardRoot = buildModeCard(modeRow, Mark.SHIELD, "Root", "Magisk / KernelSU",
-                v -> switchMode(true));
+        modeCardWifi = buildModeCard(modeRow, Mark.WIFI, "Wi-Fi ADB",
+                tr("Local Android debugging", "Локальная отладка Android"));
 
         serviceDetailCard = card(page, false);
         serviceDetailCard.setPadding(px(14), px(12), px(14), px(12));
+        pairPill = buildChecklistRow(serviceDetailCard, Mark.LINK, pal.blue, pal.blueBg,
+                tr("Wireless pairing", "Сопряжение по коду"), "—", v -> pairing());
+        addDivider(serviceDetailCard, px(46));
+        homePill = buildChecklistRow(serviceDetailCard, Mark.WIFI, pal.teal, pal.tealBg,
+                tr("Home Wi-Fi & rules", "Домашняя сеть и правила"), "—", v -> display(RULES));
+        addDivider(serviceDetailCard, px(46));
+        notifPill = buildChecklistRow(serviceDetailCard, Mark.BELL, pal.amber, pal.amberBg,
+                tr("Stop notification", "Уведомление остановки"), "—", v -> requestOrOpenNotifications());
 
-        if (rootMode()) {
-            buildChecklistRow(serviceDetailCard, Mark.SHIELD, pal.violet, pal.violetBg,
-                    tr("Root provider", "Провайдер root"), "Magisk / KernelSU", null);
-            addDivider(serviceDetailCard, px(46));
-            rootAutoPill = buildChecklistRow(serviceDetailCard, Mark.POWER, pal.teal, pal.tealBg,
-                    tr("Startup service", "Автозапуск службы"), "—", null);
-            addDivider(serviceDetailCard, px(46));
+        TextView portLbl = new TextView(this);
+        portLbl.setText(tr("Connection port (optional, leave blank for auto-discovery)",
+                "Порт подключения (необязательно, пусто — автопоиск)"));
+        portLbl.setTextSize(12);
+        portLbl.setTextColor(pal.muted);
+        LinearLayout.LayoutParams plLp = wrap();
+        plLp.topMargin = px(10);
+        plLp.bottomMargin = px(4);
+        serviceDetailCard.addView(portLbl, plLp);
+        compactOptional.add(portLbl);
 
-            TextView desc = new TextView(this);
-            desc.setText(tr("Power starts the saved profile on home Wi-Fi. Stopping removes automatic startup. Stop before uninstalling.",
-                    "Кнопка питания запускает сохранённый профиль дома. Остановка убирает автозапуск. Остановите перед удалением."));
-            desc.setTextSize(13);
-            desc.setTextColor(pal.muted);
-            desc.setLineSpacing(0, 1.2f);
-            LinearLayout.LayoutParams dLp = wrap();
-            dLp.topMargin = px(10);
-            serviceDetailCard.addView(desc, dLp);
-            page.addView(new Space(this), grow());
+        connectionPort = styledInput(serviceDetailCard, tr("Port (auto)", "Порт (авто)"),
+                InputType.TYPE_CLASS_NUMBER, 5);
+        page.addView(new Space(this), grow());
 
-            LinearLayout bar = row(page);
-            LinearLayout.LayoutParams barLp = wrap();
-            barLp.topMargin = px(10);
-            bar.setLayoutParams(barLp);
-            rootActionBtn = ctaButton(bar, Mark.POWER, tr("Resume service", "Включить службу"), true,
-                    v -> toggleService());
-            rootActionIcon = (ImageView) rootActionBtn.getChildAt(0);
-            rootActionText = (TextView) rootActionBtn.getChildAt(2);
-            actions.add(rootActionBtn);
-        } else {
-            pairPill = buildChecklistRow(serviceDetailCard, Mark.LINK, pal.blue, pal.blueBg,
-                    tr("Wireless pairing", "Сопряжение по коду"), "—", v -> pairing());
-            addDivider(serviceDetailCard, px(46));
-            homePill = buildChecklistRow(serviceDetailCard, Mark.WIFI, pal.teal, pal.tealBg,
-                    tr("Home Wi-Fi & rules", "Домашняя сеть и правила"), "—", v -> display(RULES));
-            addDivider(serviceDetailCard, px(46));
-            notifPill = buildChecklistRow(serviceDetailCard, Mark.BELL, pal.amber, pal.amberBg,
-                    tr("Stop notification", "Уведомление остановки"), "—", v -> requestOrOpenNotifications());
-
-            TextView portLbl = new TextView(this);
-            portLbl.setText(tr("Connection port (optional, leave blank for auto-discovery)",
-                    "Порт подключения (необязательно, пусто — автопоиск)"));
-            portLbl.setTextSize(12);
-            portLbl.setTextColor(pal.muted);
-            LinearLayout.LayoutParams plLp = wrap();
-            plLp.topMargin = px(10);
-            plLp.bottomMargin = px(4);
-            serviceDetailCard.addView(portLbl, plLp);
-            compactOptional.add(portLbl);
-
-            connectionPort = styledInput(serviceDetailCard, tr("Port (auto)", "Порт (авто)"),
-                    InputType.TYPE_CLASS_NUMBER, 5);
-            page.addView(new Space(this), grow());
-
-            LinearLayout bar = row(page);
-            LinearLayout.LayoutParams barLp = wrap();
-            barLp.topMargin = px(10);
-            bar.setLayoutParams(barLp);
-            ctaButton(bar, Mark.TERMINAL, tr("Dev options", "Разработчику"), false, v -> openDeveloperOptions());
-            bar.addView(new Space(this), new LinearLayout.LayoutParams(px(8), 1));
-            View pairBtn = ctaButton(bar, Mark.LINK, tr("Pair phone", "Сопряжение"), true, v -> pairing());
-            actions.add(pairBtn);
-        }
+        LinearLayout bar = row(page);
+        LinearLayout.LayoutParams barLp = wrap();
+        barLp.topMargin = px(10);
+        bar.setLayoutParams(barLp);
+        ctaButton(bar, Mark.TERMINAL, tr("Dev options", "Разработчику"), false, v -> openDeveloperOptions());
+        bar.addView(new Space(this), new LinearLayout.LayoutParams(px(8), 1));
+        View pairBtn = ctaButton(bar, Mark.LINK, tr("Pair phone", "Сопряжение"), true, v -> pairing());
+        actions.add(pairBtn);
     }
 
-    private LinearLayout buildModeCard(LinearLayout parent, int icon, String title, String sub,
-                                       View.OnClickListener click) {
+    private LinearLayout buildModeCard(LinearLayout parent, int icon, String title, String sub) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.setPadding(px(12), px(12), px(12), px(12));
         c.setMinimumHeight(px(62));
-        c.setClickable(true);
-        c.setFocusable(true);
-        c.setOnClickListener(click);
+        c.setClickable(false);
+        c.setFocusable(false);
         parent.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
 
-        boolean isRootCard = "Root".equals(title);
-        boolean active = isRootCard == rootMode();
-        int fg = isRootCard ? pal.violet : pal.teal;
-        int bg = isRootCard ? pal.violetBg : pal.tealBg;
+        boolean active = true;
+        int fg = pal.teal;
+        int bg = pal.tealBg;
         c.setBackground(pal.ripple(active ? bg : pal.surface, active ? fg : pal.line, active ? px(2) : px(1), px(18)));
 
         FrameLayout bbl = iconBubble(icon, active ? fg : pal.muted, active ? pal.surface : pal.surface2, px(34), px(18));
@@ -1040,29 +1005,6 @@ public final class MainActivity extends Activity implements Control.Listener {
             setPill(notifPill, granted ? tr("On", "Вкл") : tr("Off", "Выкл"),
                     granted ? pal.teal : pal.amber, granted ? pal.tealBg : pal.amberBg);
         }
-        if (rootAutoPill != null) {
-            boolean active = rootRunning || prefs.getBoolean("rootActive", false);
-            setPill(rootAutoPill, active ? tr("Active", "Активен") : tr("Off", "Выключен"),
-                    active ? pal.teal : pal.gray, active ? pal.tealBg : pal.grayBg);
-        }
-        if (rootActionText != null && rootActionIcon != null) {
-            boolean active = currentRunning;
-            rootActionText.setText(active ? tr("Stop & remove startup", "Стоп и убрать автозапуск")
-                    : tr("Start saved profile", "Включить профиль"));
-            rootActionIcon.setImageDrawable(new Mark(active ? Mark.STOP : Mark.START, pal.ctaInk, px(18), 2.1f));
-        }
-    }
-
-    private void switchMode(boolean wantRoot) {
-        if (wantRoot == rootMode()) return;
-        if (WirelessService.started || rootRunning || getPreferences(0).getBoolean("rootActive", false)) {
-            display(HOME);
-            render("stop-first", false);
-            return;
-        }
-        getPreferences(0).edit().putBoolean("magisk", wantRoot).apply();
-        Control.clear();
-        recreate();
     }
 
     private void buildSettingsPage() {
@@ -1092,18 +1034,29 @@ public final class MainActivity extends Activity implements Control.Listener {
         LinearLayout pc = column();
         pr.addView(pc, new LinearLayout.LayoutParams(0, -2, 1));
         TextView pt = new TextView(this);
-        pt.setText(tr("On-device privacy", "Приватность на устройстве"));
+        pt.setText(tr("Privacy policy", "Политика конфиденциальности"));
         pt.setTextSize(14);
         pt.setTypeface(mediumFont());
         pt.setTextColor(pal.ink);
         pc.addView(pt, wrap());
         TextView ps = new TextView(this);
-        ps.setText(tr("Tab addresses never leave this phone. Exit checks send only the external IP.",
-                "Адреса вкладок остаются здесь. Проверки передают только внешний IP выхода."));
+        ps.setText(tr("Tab addresses stay on this phone. Exit checks send only the external IP. Developer: Ovcharenko Andrei Alexandrovich.",
+                "Адреса вкладок остаются здесь. Проверки передают только внешний IP выхода. Разработчик: Овчаренко Андрей Александрович."));
         ps.setTextSize(12);
         ps.setTextColor(pal.muted);
         ps.setLineSpacing(0, 1.15f);
         pc.addView(ps, wrap());
+        TextView pOpen = new TextView(this);
+        pOpen.setText(tr("Open full privacy policy →", "Открыть полный текст политики →"));
+        pOpen.setTextSize(12);
+        pOpen.setTextColor(pal.teal);
+        pOpen.setTypeface(mediumFont());
+        LinearLayout.LayoutParams poLp = wrap();
+        poLp.topMargin = px(6);
+        pc.addView(pOpen, poLp);
+        privacy.setClickable(true);
+        privacy.setFocusable(true);
+        privacy.setOnClickListener(v -> openPrivacyPolicy());
 
         // About subpage
         LinearLayout aboutPage = pages[ABOUT];
@@ -1145,6 +1098,9 @@ public final class MainActivity extends Activity implements Control.Listener {
         links.setPadding(px(14), px(4), px(14), px(4));
         buildSettingsRow(links, Mark.EXTERNAL, pal.teal, pal.tealBg,
                 tr("Updates", "Обновления"), "github.com/krotname/SplitTimeZone", v -> open("/releases/latest"));
+        addDivider(links, px(48));
+        buildSettingsRow(links, Mark.SHIELD, pal.teal, pal.tealBg,
+                tr("Privacy policy", "Политика конфиденциальности"), "Ovcharenko Andrei Alexandrovich", v -> openPrivacyPolicy());
         addDivider(links, px(48));
         buildSettingsRow(links, Mark.EXTERNAL, pal.blue, pal.blueBg,
                 tr("Source and help", "Код и справка"), "MIT License", v -> open(ru ? "/blob/main/README.ru.md" : ""));
@@ -1336,19 +1292,9 @@ public final class MainActivity extends Activity implements Control.Listener {
 
     private void toggleService() {
         if (currentRunning) {
-            if (rootMode()) {
-                showTracked(new AlertDialog.Builder(this)
-                        .setTitle(tr("Stop service?", "Остановить службу?"))
-                        .setMessage(tr("Stop the service and remove automatic startup?",
-                                "Остановить службу и убрать автозапуск?"))
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(tr("Stop", "Остановить"), (d, i) -> command("disable", ""))
-                        .create());
-            } else {
-                command("disable", "");
-            }
+            command("disable", "");
         } else {
-            if (!rootMode() && !getPreferences(0).getBoolean("paired", false)) {
+            if (!getPreferences(0).getBoolean("paired", false)) {
                 display(SERVICE);
                 pairing();
                 return;
@@ -1369,12 +1315,6 @@ public final class MainActivity extends Activity implements Control.Listener {
     }
 
     private void command(String action, String names) {
-        top.removeCallbacks(verifyPause);
-        if (rootMode()) {
-            if (WirelessService.started) { render("stop-first", false); return; }
-            Control.submit(getApplicationContext(), action, names);
-            return;
-        }
         Intent service = new Intent(this, WirelessService.class);
         if (action.equals("status")) {
             render(WirelessService.started ? WirelessService.state : "disabled", false);
@@ -1429,22 +1369,10 @@ public final class MainActivity extends Activity implements Control.Listener {
             }
             return;
         }
-        checkReturn = false;
         UiState.ViewModel vm = parseState(value, devZone);
         lastVm = vm;
         currentRunning = vm.running;
         currentFix = vm.fix;
-
-        if (rootMode()) {
-            if (vm.rootActiveSync != null) {
-                rootRunning = vm.rootActiveSync;
-                getPreferences(0).edit().putBoolean("rootActive", vm.rootActiveSync).apply();
-            } else if (!vm.running) {
-                rootRunning = false;
-            }
-        } else {
-            rootRunning = false;
-        }
 
         paintHero(vm.tone);
         heroHeadline.setText(vm.headline);
@@ -1522,8 +1450,6 @@ public final class MainActivity extends Activity implements Control.Listener {
             try {
                 JSONObject s = new JSONObject(value);
                 String phase = s.getString("status");
-                if (checkReturn && current == HOME && ("running".equals(phase) || "waiting-zone".equals(phase)))
-                    top.postDelayed(verifyPause, 3000);
                 long now = SystemClock.elapsedRealtime();
                 long scan = s.optLong("lastScan"), checked = s.optLong("checked");
                 long scanAge = (scan > 0 && scan <= now) ? (now - scan) / 1000 : -1;
@@ -1533,12 +1459,12 @@ public final class MainActivity extends Activity implements Control.Listener {
                         s.optInt("requests"), s.optInt("retry"), scanAge, chkAge,
                         s.optString("lastState"), s.optInt("lastApplied"),
                         s.optInt("lastWaiting"), s.optString("lastFailure"));
-                return UiState.fromSnapshot(snap, rootMode(), ru, devZone);
+                return UiState.fromSnapshot(snap, false, ru, devZone);
             } catch (Exception ignored) {
-                return UiState.fromCode("unknown", rootMode(), ru, devZone);
+                return UiState.fromCode("unknown", false, ru, devZone);
             }
         }
-        return UiState.fromCode(value, rootMode(), ru, devZone);
+        return UiState.fromCode(value, false, ru, devZone);
     }
 
     private void setBusyState(boolean busy) {
@@ -1548,7 +1474,6 @@ public final class MainActivity extends Activity implements Control.Listener {
         }
         if (domains != null) domains.setEnabled(!busy);
         if (modeCardWifi != null) modeCardWifi.setEnabled(!busy);
-        if (modeCardRoot != null) modeCardRoot.setEnabled(!busy);
     }
 
     private void paintHero(UiState.Tone tone) {
@@ -1643,11 +1568,8 @@ public final class MainActivity extends Activity implements Control.Listener {
         }
         showTracked(new AlertDialog.Builder(this)
                 .setTitle(tr("Save home Wi-Fi?", "Сохранить домашнюю сеть?"))
-                .setMessage(!rootMode()
-                        ? tr("Allow local debugging of Chrome tabs on this Wi-Fi? Android keeps its own time zone. Exit checks use cleanip.io, ipinfo.io and ipwho.is.",
-                             "Разрешить локальную отладку вкладок Chrome в этой сети? Часовой пояс Android сохранится. Проверки IP через cleanip.io, ipinfo.io и ipwho.is.")
-                        : tr("Save the current gateway, enable startup with root and allow local Chrome debugging for time zones?",
-                             "Сохранить текущий шлюз, включить автозапуск через root и разрешить локальную отладку Chrome для смены пояса?"))
+                .setMessage(tr("Allow local debugging of Chrome tabs on this Wi-Fi? Android keeps its own time zone. Exit checks use cleanip.io, ipinfo.io and ipwho.is.",
+                             "Разрешить локальную отладку вкладок Chrome в этой сети? Часовой пояс Android сохранится. Проверки IP через cleanip.io, ipinfo.io и ipwho.is."))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, i) -> { display(HOME); command("apply", names); })
                 .create());
@@ -1703,7 +1625,7 @@ public final class MainActivity extends Activity implements Control.Listener {
             }
             dialog.dismiss();
             display(HOME);
-            Control.submit(getApplicationContext(), "pair", p + " " + value);
+            Control.pair(getApplicationContext(), p + " " + value);
         });
     }
 

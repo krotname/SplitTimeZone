@@ -38,8 +38,8 @@ manifest = ElementTree.parse("AndroidManifest.xml").getroot()
 a = "{http://schemas.android.com/apk/res/android}"
 app = manifest.find("application")
 assert manifest.get("package") == "io.github.krotname.splittimezone"
-assert manifest.get(a+"versionName") == "2.3.1"
-assert manifest.get(a+"versionCode") == "9"
+assert manifest.get(a+"versionName") == "2.3.2"
+assert manifest.get(a+"versionCode") == "10"
 assert {p.get(a+"name") for p in manifest.findall("uses-permission")} == {
     "android.permission." + s for s in ("ACCESS_NETWORK_STATE", "INTERNET", "FOREGROUND_SERVICE",
                                         "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS")}
@@ -64,12 +64,16 @@ with ZipFile("build/SplitTimeZone-unsigned.apk") as apk:
     assert len(set(apk.namelist())) == len(apk.namelist())
     assert set(apk.namelist()) == jni | notices | {
         "AndroidManifest.xml", "classes.dex", "res/drawable/icon.xml",
-        "res/xml/locales_config.xml", "resources.arsc", "assets/boot.sh", "assets/control.sh"
+        "res/xml/locales_config.xml", "resources.arsc"
     }
     for library in sorted(jni):
         alignments = load_alignments(apk.read(library))
         assert alignments and all(a >= PAGE_16K and a % PAGE_16K == 0 for a in alignments), (
             library, "must have 16 KB-compatible ELF load segments", alignments)
-    assert b"@PIN@" in apk.read("assets/boot.sh")
-    assert b"Emulation.setTimezoneOverride" in apk.read("classes.dex")
+    assert not any(name in apk.namelist() for name in ("assets/boot.sh", "assets/control.sh"))
+    dex = apk.read("classes.dex")
+    for marker in (b"Magisk", b"KernelSU", b"root-unavailable", b"@PIN@", b"boot.sh", b"control.sh"):
+        assert marker not in dex, marker
+    assert b"Emulation.setTimezoneOverride" in dex
+    assert b"privacyAccepted" in dex and b"privacy.ru.md" in dex
 print("Public package checks passed")
